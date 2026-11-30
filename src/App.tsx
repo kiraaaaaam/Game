@@ -15,7 +15,11 @@ import { TaskPanel } from "./components/TaskPanel";
 export function App() {
   const gameReducer = (state: GameState, action: GameAction) =>
     reduceGame(state, action);
-  const [state, dispatch] = useReducer(gameReducer, loadGame() ?? createGame());
+  const [state, dispatch] = useReducer(
+    gameReducer,
+    null,
+    () => loadGame() ?? createGame(),
+  );
 
   useEffect(() => {
     saveGame(state);
@@ -39,7 +43,11 @@ export function App() {
       if (!direction) return;
 
       event.preventDefault();
-      dispatch({ type: "move", direction });
+      dispatch({
+        type: "move",
+        direction,
+        randomValues: [Math.random(), Math.random()],
+      });
     }
 
     document.addEventListener("keydown", handleKey);
@@ -47,7 +55,15 @@ export function App() {
   }, []);
 
   function handleOverlayAction() {
-    dispatch({ type: state.status === "won" ? "continue" : "new-game" });
+    dispatch(
+      state.status === "won"
+        ? { type: "continue" }
+        : { type: "new-game", randomValues: randomValues(4) },
+    );
+  }
+
+  function randomValues(count: number): number[] {
+    return Array.from({ length: count }, () => Math.random());
   }
 
   return (
@@ -63,7 +79,9 @@ export function App() {
         <GameHeader
           score={state.score}
           bestScore={state.bestScore}
-          onNewGame={() => dispatch({ type: "new-game" })}
+          onNewGame={() =>
+            dispatch({ type: "new-game", randomValues: randomValues(4) })
+          }
         />
         <div className="board-wrap">
           <Board board={state.board} />

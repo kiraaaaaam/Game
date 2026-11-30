@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "lint": "tsc --noEmit",
+    "lint": "eslint . && tsc --noEmit",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"tests/**/*.js\" \"*.ts\" \"*.html\" \"*.css\" \"package.json\"",
     "test": "node --test"
   },

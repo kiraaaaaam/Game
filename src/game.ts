@@ -17,8 +17,8 @@ export type GameState = {
   taskDraft: string;
 };
 export type GameAction =
-  | { type: "move"; direction: Direction }
-  | { type: "new-game" }
+  | { type: "move"; direction: Direction; randomValues?: readonly number[] }
+  | { type: "new-game"; randomValues?: readonly number[] }
   | { type: "continue" }
   | { type: "set-draft"; value: string }
   | { type: "add-task"; id: string }
@@ -178,6 +178,14 @@ export const gameSchema = z
     taskDraft: z.string(),
   })
   .superRefine((state, context) => {
+    const hasTiles = state.board.some((row) => row.some(Boolean));
+    if (!hasTiles) {
+      context.addIssue({
+        code: "custom",
+        message: "board must contain at least one tile",
+      });
+    }
+
     if (state.bestScore < state.score) {
       context.addIssue({
         code: "custom",
@@ -194,6 +202,13 @@ export const gameSchema = z
       context.addIssue({
         code: "custom",
         message: "lost status requires no available moves",
+      });
+    }
+
+    if (state.status === "playing" && !hasMoves(state.board)) {
+      context.addIssue({
+        code: "custom",
+        message: "playing status requires available moves",
       });
     }
 
@@ -222,11 +237,14 @@ export const gameSchema = z
     }
   });
 
-export function reduceGame(
-  state: GameState,
-  action: GameAction,
-  random: () => number = Math.random,
-): GameState {
+export function reduceGame(state: GameState, action: GameAction): GameState {
+  let randomIndex = 0;
+  const randomValues =
+    action.type === "move" || action.type === "new-game"
+      ? action.randomValues
+      : undefined;
+  const random = () => randomValues?.[randomIndex++] ?? 0;
+
   switch (action.type) {
     case "move":
       return state.status === "playing"
@@ -239,7 +257,11 @@ export function reduceGame(
         taskDraft: state.taskDraft,
       };
     case "continue":
-      return state.status === "won" ? { ...state, status: "playing" } : state;
+      if (state.status !== "won") return state;
+      return {
+        ...state,
+        status: hasMoves(state.board) ? "playing" : "lost",
+      };
     case "set-draft":
       return { ...state, taskDraft: action.value };
     case "add-task": {

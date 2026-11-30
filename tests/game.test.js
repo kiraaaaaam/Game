@@ -67,6 +67,18 @@ test("the win tile ends the game once and can be continued", () => {
   assert.equal(reduceGame(won, { type: "continue" }).status, "playing");
 });
 
+test("continuing after a win on a full board marks the game as lost", () => {
+  const fullBoard = [
+    [2, 4, 2, 4],
+    [4, 2, 4, 2],
+    [2, 4, 2, 4],
+    [4, 2, 4, 2048],
+  ];
+  const won = stateWithBoard(fullBoard, { hasWon: true, status: "won" });
+
+  assert.equal(reduceGame(won, { type: "continue" }).status, "lost");
+});
+
 test("game schema rejects malformed saves and accepts a new game", () => {
   const game = createGame(0, () => 0);
   assert.equal(gameSchema.safeParse(game).success, true);
@@ -108,7 +120,33 @@ test("corrupted saved data is ignored and valid games can be restored", () => {
   }
 });
 
-test("typing a goal survives game actions and goals can be added and removed", () => {
+test("typing a goal survives moves and new games", () => {
+  const typed = reduceGame(createGame(), {
+    type: "set-draft",
+    value: "  Собрать плитку 128  ",
+  });
+  const moved = reduceGame(
+    {
+      ...typed,
+      board: [
+        [2, 2, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+      ],
+    },
+    { type: "move", direction: "left", randomValues: [0, 0] },
+  );
+  const restarted = reduceGame(moved, {
+    type: "new-game",
+    randomValues: [0, 0, 0, 0],
+  });
+
+  assert.equal(moved.taskDraft, "  Собрать плитку 128  ");
+  assert.equal(restarted.taskDraft, "  Собрать плитку 128  ");
+});
+
+test("goals can be added and removed", () => {
   const typed = reduceGame(createGame(), {
     type: "set-draft",
     value: "  Собрать плитку 128  ",
@@ -134,4 +172,17 @@ test("save schema rejects duplicate goal IDs and impossible lost status", () => 
 
   const impossibleLost = { ...game, status: "lost" };
   assert.equal(gameSchema.safeParse(impossibleLost).success, false);
+});
+
+test("save schema rejects empty boards and blocked playing boards", () => {
+  const empty = stateWithBoard(Array.from({ length: 4 }, () => [0, 0, 0, 0]));
+  assert.equal(gameSchema.safeParse(empty).success, false);
+
+  const blocked = stateWithBoard([
+    [2, 4, 2, 4],
+    [4, 2, 4, 2],
+    [2, 4, 2, 4],
+    [4, 2, 4, 2],
+  ]);
+  assert.equal(gameSchema.safeParse(blocked).success, false);
 });
