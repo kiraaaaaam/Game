@@ -141,7 +141,6 @@ function hasMoves(board) {
 }
 
 function isValid(state) {
-
   if (!state || !Array.isArray(state.board) || state.board.length !== SIZE) return false;
 
   const validBoard = state.board.every((row) =>
@@ -151,11 +150,23 @@ function isValid(state) {
     )
   );
 
-  return validBoard &&
+  if (!validBoard) return false;
+
+  const hasTiles = state.board.some((row) => row.some((tile) => tile > 0));
+  const hasWinningTile = state.board.some((row) =>
+    row.some((tile) => tile >= WINNING_TILE)
+  );
+  const canMove = hasMoves(state.board);
+
+  return hasTiles &&
     Number.isSafeInteger(state.score) && state.score >= 0 &&
     Number.isSafeInteger(state.bestScore) && state.bestScore >= 0 &&
+    state.bestScore >= state.score &&
     typeof state.hasWon === "boolean" &&
-    ["playing", "won", "lost"].includes(state.status);
+    state.hasWon === hasWinningTile &&
+    ["playing", "won", "lost"].includes(state.status) &&
+    (state.status !== "playing" || canMove) &&
+    (state.status !== "lost" || !canMove);
 }
 
 function loadGame() {
@@ -286,7 +297,7 @@ class Game2048 extends HTMLElement {
 
   onOverlayAction() {
     if (this.state.status === "won") {
-      this.state.status = "playing";
+      this.state.status = hasMoves(this.state.board) ? "playing" : "lost";
       this.render();
       saveGame(this.state);
     } else {
