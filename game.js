@@ -9,7 +9,7 @@ const template = document.createElement("template");
 template.innerHTML = `
   <link rel="stylesheet" href="./game.css">
 
-  <section class="game" aria-label="Игра 2048">
+  <section class="game">
     <header class="top">
       <p>Соберите плитку 2048</p>
 
@@ -22,7 +22,7 @@ template.innerHTML = `
     </header>
 
     <div class="board-wrap">
-      <div class="board" data-board role="grid" aria-label="Игровое поле 4 на 4"></div>
+      <div class="board" data-board></div>
 
       <div class="overlay" data-overlay hidden>
         <div><h2 data-title></h2><p data-message></p><button data-action></button></div>
@@ -30,8 +30,7 @@ template.innerHTML = `
     </div>
 
     <p class="help">Управление: только клавиши со стрелками на клавиатуре.</p>
-
-    <p class="sr-only" data-announcer aria-live="polite"></p>
+
   </section>
 `;
 
@@ -274,7 +273,6 @@ class Game2048 extends HTMLElement {
     saveGame(this.state);
 
     // Объявляем новый счёт экранному диктору.
-    this.$("[data-announcer]").textContent = `Очки: ${this.state.score}`;
   }
 
   onClick(event) {
