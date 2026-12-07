@@ -1,30 +1,23 @@
 import type { FormEvent } from "react";
-import type { Task } from "../game";
+import { useGame } from "../context/GameContext";
+import { useSettings } from "../context/SettingsContext";
 
-type TaskPanelProps = {
-  tasks: Task[];
-  draft: string;
-  onDraftChange: (value: string) => void;
-  onAdd: () => void;
-  onRemove: (id: string) => void;
-};
+export function TaskPanel() {
+  const { gameState, updateTaskDraft, addTask, removeTask } = useGame();
+  const { theme } = useSettings();
 
-export function TaskPanel({
-  tasks,
-  draft,
-  onDraftChange,
-  onAdd,
-  onRemove,
-}: TaskPanelProps) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onAdd();
+    addTask();
   }
 
   return (
-    <section className="task-panel" aria-labelledby="tasks-title">
+    <section
+      className={`task-panel task-panel--${theme}`}
+      aria-labelledby="tasks-title"
+    >
       <h2 id="tasks-title">Мои цели</h2>
-      <form onSubmit={handleSubmit}>
+      <form className="task-panel__form" onSubmit={handleSubmit}>
         <label className="sr-only" htmlFor="task-input">
           Новая цель
         </label>
@@ -35,19 +28,19 @@ export function TaskPanel({
           maxLength={80}
           placeholder="Например, собрать плитку 128"
           autoComplete="off"
-          value={draft}
-          onChange={(event) => onDraftChange(event.target.value)}
+          value={gameState.taskDraft}
+          onChange={(event) => updateTaskDraft(event.target.value)}
         />
         <button type="submit">Добавить</button>
       </form>
       <ul className="task-list" aria-live="polite">
-        {tasks.map((task) => (
+        {gameState.tasks.map((task) => (
           <li key={task.id}>
             <span>{task.text}</span>
             <button
               type="button"
               aria-label={`Удалить цель: ${task.text}`}
-              onClick={() => onRemove(task.id)}
+              onClick={() => removeTask(task.id)}
             >
               Удалить
             </button>
