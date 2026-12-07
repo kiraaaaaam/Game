@@ -1,4 +1,6 @@
-node_modules/
-dist/
-coverage/
-.idea/
+/.idea
+.idea/encodings.xml
+/dist
+/node_modules
+/playwright-report
+/test-results
