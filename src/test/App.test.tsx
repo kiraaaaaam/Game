@@ -1,0 +1,302 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import App from "../App";
+import {
+  GAME_STORAGE_KEY,
+  PARTNER_REF_STORAGE_KEY,
+  SETTINGS_STORAGE_KEY,
+} from "../game/storage";
+
+function makeApiResponse(items: Array<{ name: string; id: number }>) {
+  return {
+    name: "mock",
+    pokemon: items.map((item, idx) => ({
+      slot: idx + 1,
+      pokemon: {
+        name: item.name,
+        url: `https://pokeapi.co/api/v2/pokemon/${item.id}/`,
+      },
+    })),
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("App integration: partner API, race condition, settings, gameplay", () => {
+  it("shows loading state and then renders pokemon from partner API", async () => {
+    const deferred = createDeferred<Response>();
+    vi.spyOn(globalThis, "fetch").mockReturnValueOnce(deferred.promise);
+
+    render(<App />);
+
+    expect(screen.getByText(/Загрузка покемонов/i)).toBeInTheDocument();
+
+    deferred.resolve(
+      jsonResponse(
+        makeApiResponse([
+          { name: "charmander", id: 4 },
+          { name: "vulpix", id: 37 },
+        ])
+      )
+    );
+
+    expect(await screen.findByText("Charmander")).toBeInTheDocument();
+    expect(screen.getByText("Vulpix")).toBeInTheDocument();
+  });
+
+  it("handles server error and allows retry without reloading page", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse({ error: "fail" }, 500))
+      .mockResolvedValueOnce(
+        jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
+      );
+
+    render(<App />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Не удалось загрузить данные/i);
+
+    await user.click(screen.getByRole("button", { name: "Повторить" }));
+
+    expect(await screen.findByText("Charmander")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not crash on unexpected API response format", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse({ unexpected: "shape" })
+    );
+
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Не удалось загрузить данные/i
+    );
+    // Game board is still rendered and playable
+    expect(screen.getByRole("grid", { name: /Сетка 4 на 4/i })).toBeInTheDocument();
+  });
+
+  it("shows empty state when API returns no items or search matches nothing", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText("Charmander")).toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText("Поиск покемона");
+    await user.type(searchInput, "zzzzz");
+
+    expect(screen.getByText("Ничего не найдено")).toBeInTheDocument();
+  });
+
+  it("prevents stale response from overwriting newer filter selection (race condition)", async () => {
+    const user = userEvent.setup();
+
+    const fireDeferred = createDeferred<Response>();
+    const waterDeferred = createDeferred<Response>();
+    const grassDeferred = createDeferred<Response>();
+
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/type/fire")) return fireDeferred.promise;
+      if (url.includes("/type/water")) return waterDeferred.promise;
+      if (url.includes("/type/grass")) return grassDeferred.promise;
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    render(<App />);
+
+    fireDeferred.resolve(
+      jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
+    );
+    expect(await screen.findByText("Charmander")).toBeInTheDocument();
+
+    // User rapidly switches Water -> Grass
+    await user.click(screen.getByRole("button", { name: "Вода" }));
+    await user.click(screen.getByRole("button", { name: "Трава" }));
+
+    // Grass resolves first
+    grassDeferred.resolve(
+      jsonResponse(makeApiResponse([{ name: "bulbasaur", id: 1 }]))
+    );
+    expect(await screen.findByText("Bulbasaur")).toBeInTheDocument();
+
+    // Water resolves later — must NOT overwrite Grass!
+    waterDeferred.resolve(
+      jsonResponse(makeApiResponse([{ name: "squirtle", id: 7 }]))
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Bulbasaur")).toBeInTheDocument();
+      expect(screen.queryByText("Squirtle")).not.toBeInTheDocument();
+    });
+  });
+
+  it("keeps game progress when saved mascot is removed by partner", async () => {
+    localStorage.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify({
+        board: [
+          [64, 64, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+        ],
+        score: 128,
+        bestScore: 256,
+        hasWon: false,
+        status: "playing",
+        tasks: [],
+        taskDraft: "",
+      })
+    );
+    localStorage.setItem(
+      PARTNER_REF_STORAGE_KEY,
+      JSON.stringify({ selectedType: "fire", selectedMascotId: 9999 })
+    );
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText("Charmander")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Сохранённый талисман больше недоступен у партнёра/i)
+    ).toBeInTheDocument();
+
+    expect(screen.getByLabelText("Очки")).toHaveTextContent("128");
+    expect(screen.getByLabelText("Рекорд")).toHaveTextContent("256");
+  });
+
+  it("persists theme setting and updates distant UI parts without prop drilling", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
+    );
+
+    const { unmount } = render(<App />);
+
+    expect(screen.getByText(/Оформление: светлая тема/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Тёмная тема" }));
+
+    expect(screen.getByText(/Оформление: тёмная тема/i)).toBeInTheDocument();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "{}")).toEqual({
+      theme: "dark",
+    });
+
+    unmount();
+
+    // Re-mount verifies theme is restored from localStorage
+    render(<App />);
+    expect(screen.getByText(/Оформление: тёмная тема/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Светлая тема" })).toBeInTheDocument();
+  });
+
+  it("handles keyboard move and New Game button", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify({
+        board: [
+          [2, 2, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+        ],
+        score: 0,
+        bestScore: 0,
+        hasWon: false,
+        status: "playing",
+        tasks: [],
+        taskDraft: "",
+      })
+    );
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
+    );
+
+    render(<App />);
+
+    await user.keyboard("{ArrowLeft}");
+
+    expect(screen.getByLabelText("Очки")).toHaveTextContent("4");
+    expect(screen.getByLabelText("Рекорд")).toHaveTextContent("4");
+
+    await user.click(screen.getByRole("button", { name: "Новая игра" }));
+
+    expect(screen.getByLabelText("Очки")).toHaveTextContent("0");
+    expect(screen.getByLabelText("Рекорд")).toHaveTextContent("4");
+  });
+
+  it("typing a goal survives game moves and New Game", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      GAME_STORAGE_KEY,
+      JSON.stringify({
+        board: [
+          [2, 2, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0],
+        ],
+        score: 0,
+        bestScore: 0,
+        hasWon: false,
+        status: "playing",
+        tasks: [],
+        taskDraft: "",
+      })
+    );
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
+    );
+
+    render(<App />);
+
+    const goalInput = screen.getByLabelText("Новая цель");
+    await user.type(goalInput, "Собрать 128");
+    await user.click(screen.getByRole("button", { name: "Добавить" }));
+    expect(screen.getByText("Собрать 128")).toBeInTheDocument();
+
+    await user.type(goalInput, "Дойти до 512");
+    goalInput.blur();
+
+    // Perform an actual game move and restart
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByLabelText("Очки")).toHaveTextContent("4");
+
+    await user.click(screen.getByRole("button", { name: "Новая игра" }));
+    expect(screen.getByLabelText("Очки")).toHaveTextContent("0");
+
+    // Both typed draft and saved goal survive game actions
+    expect(goalInput).toHaveValue("Дойти до 512");
+    expect(screen.getByText("Собрать 128")).toBeInTheDocument();
+  });
+});
