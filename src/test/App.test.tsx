@@ -7,6 +7,14 @@ import {
   PARTNER_REF_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
 } from "../game/storage";
+import { useGameStore } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
+
+function renderApp() {
+  useSettingsStore.getState().hydrate();
+  useGameStore.getState().hydrate();
+  return render(<App />);
+}
 
 function makeApiResponse(items: Array<{ name: string; id: number }>) {
   return {
@@ -43,7 +51,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
     const deferred = createDeferred<Response>();
     vi.spyOn(globalThis, "fetch").mockReturnValueOnce(deferred.promise);
 
-    render(<App />);
+    renderApp();
 
     expect(screen.getByText(/Загрузка покемонов/i)).toBeInTheDocument();
 
@@ -69,7 +77,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
         jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
       );
 
-    render(<App />);
+    renderApp();
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/Не удалось загрузить данные/i);
@@ -85,7 +93,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
       jsonResponse({ unexpected: "shape" })
     );
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /Не удалось загрузить данные/i
@@ -100,7 +108,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
       jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
     );
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByText("Charmander")).toBeInTheDocument();
 
@@ -125,7 +133,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
       return Promise.reject(new Error(`Unexpected URL: ${url}`));
     });
 
-    render(<App />);
+    renderApp();
 
     fireDeferred.resolve(
       jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
@@ -180,7 +188,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
       jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
     );
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByText("Charmander")).toBeInTheDocument();
     expect(
@@ -197,7 +205,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
       jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
     );
 
-    const { unmount } = render(<App />);
+    const { unmount } = renderApp();
 
     expect(screen.getByText(/Оформление: светлая тема/i)).toBeInTheDocument();
 
@@ -212,7 +220,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
     unmount();
 
     // Re-mount verifies theme is restored from localStorage
-    render(<App />);
+    renderApp();
     expect(screen.getByText(/Оформление: тёмная тема/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Светлая тема" })).toBeInTheDocument();
   });
@@ -241,7 +249,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
       jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
     );
 
-    render(<App />);
+    renderApp();
 
     await user.keyboard("{ArrowLeft}");
 
@@ -278,7 +286,7 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
       jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
     );
 
-    render(<App />);
+    renderApp();
 
     const goalInput = screen.getByLabelText("Новая цель");
     await user.type(goalInput, "Собрать 128");

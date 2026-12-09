@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import { useGame } from "../context/GameContext";
-import { useSettings } from "../context/SettingsContext";
+import { usePokemonCollection } from "../hooks/usePokemonCollection";
 import type { Direction } from "../game/logic";
+import { useGameStore } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
 
 const KEY_TO_DIRECTION: Record<string, Direction> = {
   ArrowUp: "up",
@@ -11,8 +12,12 @@ const KEY_TO_DIRECTION: Record<string, Direction> = {
 };
 
 export function GameBoard() {
-  const { gameState, playMove, startNewGame, continueGame, tilePokemonMap } = useGame();
-  const { theme } = useSettings();
+  const gameState = useGameStore((s) => s.gameState);
+  const playMove = useGameStore((s) => s.playMove);
+  const startNewGame = useGameStore((s) => s.startNewGame);
+  const continueGame = useGameStore((s) => s.continueGame);
+  const theme = useSettingsStore((s) => s.theme);
+  const { tilePokemonMap } = usePokemonCollection();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

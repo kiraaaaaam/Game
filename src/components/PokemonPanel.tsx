@@ -1,21 +1,24 @@
 import { useMemo, useState } from "react";
 import { POKEMON_TYPES, TILE_VALUES } from "../api/pokemonApi";
-import { useGame } from "../context/GameContext";
-import { useSettings } from "../context/SettingsContext";
+import { usePokemonCollection } from "../hooks/usePokemonCollection";
+import { useGameStore } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
 
 export function PokemonPanel() {
+  const selectedType = useGameStore((s) => s.selectedType);
+  const setSelectedType = useGameStore((s) => s.setSelectedType);
+  const selectedMascotId = useGameStore((s) => s.selectedMascotId);
+  const selectMascot = useGameStore((s) => s.selectMascot);
+  const theme = useSettingsStore((s) => s.theme);
+
   const {
-    selectedType,
-    setSelectedType,
     pokemonList,
-    pokemonStatus,
-    pokemonError,
-    retryLoadPokemon,
-    selectedMascotId,
-    selectMascot,
+    status: pokemonStatus,
+    errorMessage: pokemonError,
+    retry: retryLoadPokemon,
     mascotMissing,
-  } = useGame();
-  const { theme } = useSettings();
+  } = usePokemonCollection();
+
   const [search, setSearch] = useState("");
 
   const filteredList = useMemo(() => {

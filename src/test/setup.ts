@@ -1,6 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+import { useGameStore } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
 
 // Node 25+ defines an experimental localStorage global that can be undefined in jsdom
 if (typeof globalThis.localStorage?.getItem !== "function") {
@@ -37,5 +39,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
+  useSettingsStore.getState().hydrate();
+  useGameStore.getState().hydrate();
   vi.restoreAllMocks();
 });

@@ -1,7 +1,7 @@
-import { useSettings } from "../context/SettingsContext";
+import { useSettingsStore } from "../store/settingsStore";
 
 export function Footer() {
-  const { theme } = useSettings();
+  const theme = useSettingsStore((s) => s.theme);
 
   return (
     <footer className="page__footer">

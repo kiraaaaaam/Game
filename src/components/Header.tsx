@@ -1,9 +1,10 @@
-import { useGame } from "../context/GameContext";
-import { useSettings } from "../context/SettingsContext";
+import { usePokemonCollection } from "../hooks/usePokemonCollection";
+import { useSettingsStore } from "../store/settingsStore";
 
 export function Header() {
-  const { theme, toggleTheme } = useSettings();
-  const { activeMascot } = useGame();
+  const theme = useSettingsStore((s) => s.theme);
+  const toggleTheme = useSettingsStore((s) => s.toggleTheme);
+  const { activeMascot } = usePokemonCollection();
 
   return (
     <header className="page__intro">

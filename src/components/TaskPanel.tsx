@@ -1,10 +1,14 @@
 import type { FormEvent } from "react";
-import { useGame } from "../context/GameContext";
-import { useSettings } from "../context/SettingsContext";
+import { useGameStore } from "../store/gameStore";
+import { useSettingsStore } from "../store/settingsStore";
 
 export function TaskPanel() {
-  const { gameState, updateTaskDraft, addTask, removeTask } = useGame();
-  const { theme } = useSettings();
+  const tasks = useGameStore((s) => s.gameState.tasks);
+  const taskDraft = useGameStore((s) => s.gameState.taskDraft);
+  const updateTaskDraft = useGameStore((s) => s.updateTaskDraft);
+  const addTask = useGameStore((s) => s.addTask);
+  const removeTask = useGameStore((s) => s.removeTask);
+  const theme = useSettingsStore((s) => s.theme);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,13 +32,13 @@ export function TaskPanel() {
           maxLength={80}
           placeholder="Например, собрать плитку 128"
           autoComplete="off"
-          value={gameState.taskDraft}
+          value={taskDraft}
           onChange={(event) => updateTaskDraft(event.target.value)}
         />
         <button type="submit">Добавить</button>
       </form>
       <ul className="task-list" aria-live="polite">
-        {gameState.tasks.map((task) => (
+        {tasks.map((task) => (
           <li key={task.id}>
             <span>{task.text}</span>
             <button
