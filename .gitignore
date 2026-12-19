@@ -1,0 +1,6 @@
+/.idea
+.idea/encodings.xml
+/dist
+/node_modules
+/playwright-report
+/test-results
