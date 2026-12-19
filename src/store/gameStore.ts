@@ -33,6 +33,7 @@ interface GameStore {
   gameState: GameState;
   selectedType: string;
   selectedMascotId: number | null;
+  selectedMascotType: string | null;
 
   playMove: (direction: Direction) => void;
   startNewGame: () => void;
@@ -52,6 +53,7 @@ export const useGameStore = create<GameStore>((set) => ({
   gameState: createInitialGameState(),
   selectedType: initialPartnerRef.selectedType,
   selectedMascotId: initialPartnerRef.selectedMascotId,
+  selectedMascotType: initialPartnerRef.selectedMascotType,
 
   playMove: (direction) => {
     const rolls = rollRandoms(2);
@@ -116,17 +118,23 @@ export const useGameStore = create<GameStore>((set) => ({
       savePartnerRef({
         selectedType: type,
         selectedMascotId: state.selectedMascotId,
+        selectedMascotType: state.selectedMascotType,
       });
       return { selectedType: type };
     }),
 
   selectMascot: (id) =>
     set((state) => {
+      const nextMascotType = id === null ? null : state.selectedType;
       savePartnerRef({
         selectedType: state.selectedType,
         selectedMascotId: id,
+        selectedMascotType: nextMascotType,
       });
-      return { selectedMascotId: id };
+      return {
+        selectedMascotId: id,
+        selectedMascotType: nextMascotType,
+      };
     }),
 
   hydrate: () => {
@@ -135,6 +143,7 @@ export const useGameStore = create<GameStore>((set) => ({
       gameState: createInitialGameState(),
       selectedType: partnerRef.selectedType,
       selectedMascotId: partnerRef.selectedMascotId,
+      selectedMascotType: partnerRef.selectedMascotType,
     });
   },
 }));

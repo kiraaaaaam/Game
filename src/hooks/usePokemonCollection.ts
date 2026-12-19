@@ -12,10 +12,24 @@ export type LoadStatus = "loading" | "success" | "error";
 export function usePokemonCollection() {
   const selectedType = useGameStore((s) => s.selectedType);
   const selectedMascotId = useGameStore((s) => s.selectedMascotId);
+  const selectedMascotType = useGameStore((s) => s.selectedMascotType);
 
   const query = useQuery({
     queryKey: ["pokemon", selectedType],
     queryFn: ({ signal }) => fetchPokemonByType(selectedType, signal),
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
+  const mascotType = selectedMascotType ?? selectedType;
+  const needsSeparateMascotQuery =
+    selectedMascotId !== null && mascotType !== selectedType;
+
+  const mascotQuery = useQuery({
+    queryKey: ["pokemon", mascotType],
+    queryFn: ({ signal }) => fetchPokemonByType(mascotType, signal),
+    enabled: needsSeparateMascotQuery,
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: false,
@@ -38,15 +52,25 @@ export function usePokemonCollection() {
       : "Не удалось загрузить данные от партнёра"
     : null;
 
+  const mascotSourceQuery = needsSeparateMascotQuery ? mascotQuery : query;
+  const mascotStatus: LoadStatus = mascotSourceQuery.isPending
+    ? "loading"
+    : mascotSourceQuery.isError
+      ? "error"
+      : "success";
+
   const activeMascot = useMemo(() => {
-    if (selectedMascotId === null || status !== "success") {
+    if (selectedMascotId === null || mascotStatus !== "success") {
       return null;
     }
-    return pokemonList.find((item) => item.id === selectedMascotId) ?? null;
-  }, [selectedMascotId, pokemonList, status]);
+    const sourceList = mascotSourceQuery.data ?? [];
+    return sourceList.find((item) => item.id === selectedMascotId) ?? null;
+  }, [selectedMascotId, mascotStatus, mascotSourceQuery.data]);
 
   const mascotMissing =
-    selectedMascotId !== null && status === "success" && activeMascot === null;
+    selectedMascotId !== null &&
+    mascotStatus === "success" &&
+    activeMascot === null;
 
   const tilePokemonMap = useMemo(() => {
     const map = new Map<number, PokemonItem>();
@@ -65,6 +89,9 @@ export function usePokemonCollection() {
     errorMessage,
     retry: () => {
       void query.refetch();
+      if (needsSeparateMascotQuery && mascotQuery.isError) {
+        void mascotQuery.refetch();
+      }
     },
     activeMascot,
     mascotMissing,

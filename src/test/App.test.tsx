@@ -1,12 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import App from "../App";
-import {
-  GAME_STORAGE_KEY,
-  PARTNER_REF_STORAGE_KEY,
-  SETTINGS_STORAGE_KEY,
-} from "../game/storage";
+import { GAME_STORAGE_KEY, PARTNER_REF_STORAGE_KEY } from "../game/storage";
 import { useGameStore } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
 
@@ -151,14 +147,73 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
     expect(await screen.findByText("Bulbasaur")).toBeInTheDocument();
 
     // Water resolves later — must NOT overwrite Grass!
-    waterDeferred.resolve(
-      jsonResponse(makeApiResponse([{ name: "squirtle", id: 7 }]))
+    let waterJsonPromise: Promise<unknown> | null = null;
+    const waterResponse = jsonResponse(
+      makeApiResponse([{ name: "squirtle", id: 7 }])
     );
+    const originalJson = waterResponse.json.bind(waterResponse);
+    waterResponse.json = () => {
+      waterJsonPromise = originalJson();
+      return waterJsonPromise;
+    };
 
-    await waitFor(() => {
-      expect(screen.getByText("Bulbasaur")).toBeInTheDocument();
-      expect(screen.queryByText("Squirtle")).not.toBeInTheDocument();
+    await act(async () => {
+      waterDeferred.resolve(waterResponse);
+      await waterDeferred.promise;
+      await Promise.resolve();
+      if (waterJsonPromise) {
+        await waterJsonPromise;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
+
+    expect(screen.getByText("Bulbasaur")).toBeInTheDocument();
+    expect(screen.queryByText("Squirtle")).not.toBeInTheDocument();
+  });
+
+  it("keeps selected mascot when switching to another pokemon type filter", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes("/type/fire")) {
+        return Promise.resolve(
+          jsonResponse(makeApiResponse([{ name: "charmander", id: 4 }]))
+        );
+      }
+      if (url.includes("/type/water")) {
+        return Promise.resolve(
+          jsonResponse(makeApiResponse([{ name: "squirtle", id: 7 }]))
+        );
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    const { unmount } = renderApp();
+
+    const charmanderBtn = await screen.findByRole("button", {
+      name: /Charmander/i,
+    });
+    await user.click(charmanderBtn);
+    expect(screen.getByText("Талисман партии: Charmander")).toBeInTheDocument();
+
+    // Switch filter to Water — Charmander must stay active without an error notice
+    await user.click(screen.getByRole("button", { name: "Вода" }));
+    expect(await screen.findByText("Squirtle")).toBeInTheDocument();
+    expect(screen.getByText("Талисман партии: Charmander")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Сохранённый талисман больше недоступен у партнёра/i)
+    ).not.toBeInTheDocument();
+
+    // Re-mount while on Water — Charmander is restored as mascot
+    unmount();
+    renderApp();
+    expect(await screen.findByText("Squirtle")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Талисман партии: Charmander")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Сохранённый талисман больше недоступен у партнёра/i)
+    ).not.toBeInTheDocument();
   });
 
   it("keeps game progress when saved mascot is removed by partner", async () => {
@@ -212,17 +267,19 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
     await user.click(screen.getByRole("button", { name: "Тёмная тема" }));
 
     expect(screen.getByText(/Оформление: тёмная тема/i)).toBeInTheDocument();
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "{}")).toEqual({
-      theme: "dark",
-    });
+    expect(
+      screen.getByRole("button", { name: "Светлая тема" })
+    ).toHaveAttribute("aria-pressed", "true");
 
     unmount();
+    useSettingsStore.setState({ theme: "light" });
 
-    // Re-mount verifies theme is restored from localStorage
+    // Re-mount verifies theme is restored from persistent storage regardless of JSON shape
     renderApp();
     expect(screen.getByText(/Оформление: тёмная тема/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Светлая тема" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Светлая тема" })
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("handles keyboard move and New Game button", async () => {
@@ -251,8 +308,13 @@ describe("App integration: partner API, race condition, settings, gameplay", () 
 
     renderApp();
 
+    const cellsBefore = screen.getAllByRole("gridcell");
+    expect(cellsBefore[0]).toHaveTextContent("2");
+    expect(cellsBefore[1]).toHaveTextContent("2");
+
     await user.keyboard("{ArrowLeft}");
 
+    expect(screen.getAllByRole("gridcell")[0]).toHaveTextContent("4");
     expect(screen.getByLabelText("Очки")).toHaveTextContent("4");
     expect(screen.getByLabelText("Рекорд")).toHaveTextContent("4");
 

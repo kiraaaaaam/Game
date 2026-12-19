@@ -9,6 +9,7 @@ export type Theme = "light" | "dark";
 export interface SavedPartnerRef {
   selectedType: string;
   selectedMascotId: number | null;
+  selectedMascotType: string | null;
 }
 
 export interface PlayerSettings {
@@ -41,6 +42,7 @@ export function loadPartnerRef(): SavedPartnerRef {
   const fallback: SavedPartnerRef = {
     selectedType: "fire",
     selectedMascotId: null,
+    selectedMascotType: null,
   };
 
   try {
@@ -62,7 +64,15 @@ export function loadPartnerRef(): SavedPartnerRef {
         ? obj.selectedMascotId
         : null;
 
-    return { selectedType, selectedMascotId };
+    const selectedMascotType =
+      selectedMascotId === null
+        ? null
+        : typeof obj.selectedMascotType === "string" &&
+            obj.selectedMascotType.trim().length > 0
+          ? obj.selectedMascotType
+          : selectedType;
+
+    return { selectedType, selectedMascotId, selectedMascotType };
   } catch {
     return fallback;
   }
