@@ -202,6 +202,33 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
     await expect(page.getByRole("grid", { name: /Сетка 4 на 4/i })).toBeVisible();
   });
 
+  test("retries temporary loading error on pokemon detail page at the same URL", async ({
+    page,
+  }) => {
+    let shouldFail = true;
+    await page.route("**/api/v2/pokemon/25", async (route) => {
+      if (shouldFail) {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Temporary failure" }),
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.goto("/pokemon/25");
+    await expect(page.getByRole("alert")).toContainText(
+      /Не удалось загрузить данные/i
+    );
+
+    shouldFail = false;
+    await page.getByRole("button", { name: "Повторить" }).click();
+    await expect(page).toHaveURL(/\/pokemon\/25$/);
+    await expect(page.getByRole("heading", { name: "Pikachu" })).toBeVisible();
+  });
+
   test("keeps mascot across filters and persists theme after reload", async ({
     page,
   }) => {

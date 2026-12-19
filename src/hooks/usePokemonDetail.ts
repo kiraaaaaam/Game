@@ -22,7 +22,7 @@ export function usePokemonDetail(id: number | null) {
   let status: DetailStatus;
   if (validId === null) {
     status = "not_found";
-  } else if (query.isPending) {
+  } else if (query.isPending || (query.isFetching && !query.data)) {
     status = "loading";
   } else if (query.isError) {
     status =

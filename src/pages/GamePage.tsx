@@ -2,12 +2,12 @@ import { Link } from "react-router";
 import { getPokemonTypeLabel } from "../api/pokemonApi";
 import { GameBoard } from "../components/GameBoard";
 import { TaskPanel } from "../components/TaskPanel";
-import { usePokemonCollection } from "../hooks/usePokemonCollection";
+import { useActiveMascot } from "../hooks/usePokemonCollection";
 import { useGameStore } from "../store/gameStore";
 
 export function GamePage() {
   const selectedType = useGameStore((s) => s.selectedType);
-  const { mascotMissing } = usePokemonCollection();
+  const { mascotMissing } = useActiveMascot();
 
   return (
     <>

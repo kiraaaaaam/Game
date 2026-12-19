@@ -159,7 +159,7 @@ export function PokemonDetailPage() {
           className={isSelectedMascot ? "filter-btn active" : undefined}
           aria-pressed={isSelectedMascot}
           onClick={() =>
-            selectMascot(isSelectedMascot ? null : pokemon.id, primaryKnownType)
+            selectMascot(isSelectedMascot ? null : pokemon.id, null)
           }
         >
           {isSelectedMascot

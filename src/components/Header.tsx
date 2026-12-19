@@ -1,11 +1,11 @@
 import { Link, NavLink } from "react-router";
-import { usePokemonCollection } from "../hooks/usePokemonCollection";
+import { useActiveMascot } from "../hooks/usePokemonCollection";
 import { useSettingsStore } from "../store/settingsStore";
 
 export function Header() {
   const theme = useSettingsStore((s) => s.theme);
   const toggleTheme = useSettingsStore((s) => s.toggleTheme);
-  const { activeMascot } = usePokemonCollection();
+  const { activeMascot } = useActiveMascot();
 
   return (
     <header className="page__intro">

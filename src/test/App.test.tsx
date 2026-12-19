@@ -458,6 +458,12 @@ describe("App integration: routing, partner API, race condition, settings, gamep
     ).toBeInTheDocument();
     expect(screen.getByText("#25")).toBeInTheDocument();
     expect(screen.getByText("Электро")).toBeInTheDocument();
+
+    // Selecting mascot from detail page works even if pokemon is not in the active catalog list
+    await user.click(
+      screen.getByRole("button", { name: "Выбрать талисманом партии" })
+    );
+    expect(screen.getByText("Талисман партии: Pikachu")).toBeInTheDocument();
   });
 
   it("shows clear message for deleted/missing pokemon and allows navigation to working section", async () => {

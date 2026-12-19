@@ -24,13 +24,19 @@ export function CatalogPage() {
 
   const [searchInput, setSearchInput] = useState(urlSearch);
   const pendingSearchRef = useRef<Set<string>>(new Set());
+  const lastTypedSearchRef = useRef(urlSearch);
 
   useEffect(() => {
     if (pendingSearchRef.current.has(urlSearch)) {
-      pendingSearchRef.current.delete(urlSearch);
+      if (urlSearch === lastTypedSearchRef.current) {
+        pendingSearchRef.current.clear();
+      } else {
+        pendingSearchRef.current.delete(urlSearch);
+      }
       return;
     }
     pendingSearchRef.current.clear();
+    lastTypedSearchRef.current = urlSearch;
     setSearchInput(urlSearch);
   }, [urlSearch]);
 
@@ -61,6 +67,7 @@ export function CatalogPage() {
   }
 
   function handleSearchChange(value: string) {
+    lastTypedSearchRef.current = value;
     pendingSearchRef.current.add(value);
     setSearchInput(value);
     setSearchParams(

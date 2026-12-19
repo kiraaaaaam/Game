@@ -11,33 +11,19 @@ import { useGameStore } from "../store/gameStore";
 
 export type LoadStatus = "loading" | "success" | "error";
 
-export function usePokemonCollection(overrideType?: string) {
-  const storeSelectedType = useGameStore((s) => s.selectedType);
+export function useActiveMascot() {
   const selectedMascotId = useGameStore((s) => s.selectedMascotId);
   const selectedMascotType = useGameStore((s) => s.selectedMascotType);
 
-  const activeType = overrideType ?? storeSelectedType;
-
-  const query = useQuery({
-    queryKey: ["pokemon", activeType],
-    queryFn: ({ signal }) => fetchPokemonByType(activeType, signal),
-    retry: false,
-    staleTime: 0,
-    refetchOnWindowFocus: false,
-  });
-
-  const needsSeparateTypeQuery =
-    selectedMascotId !== null &&
-    selectedMascotType !== null &&
-    selectedMascotType !== activeType;
-
-  const needsDetailMascotQuery =
+  const needsTypeQuery =
+    selectedMascotId !== null && selectedMascotType !== null;
+  const needsDetailQuery =
     selectedMascotId !== null && selectedMascotType === null;
 
   const mascotTypeQuery = useQuery({
     queryKey: ["pokemon", selectedMascotType],
     queryFn: ({ signal }) => fetchPokemonByType(selectedMascotType!, signal),
-    enabled: needsSeparateTypeQuery,
+    enabled: needsTypeQuery,
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: false,
@@ -46,44 +32,26 @@ export function usePokemonCollection(overrideType?: string) {
   const mascotDetailQuery = useQuery({
     queryKey: ["pokemon-detail", selectedMascotId],
     queryFn: ({ signal }) => fetchPokemonById(selectedMascotId!, signal),
-    enabled: needsDetailMascotQuery,
+    enabled: needsDetailQuery,
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: false,
   });
-
-  const status: LoadStatus = query.isPending
-    ? "loading"
-    : query.isError
-      ? "error"
-      : "success";
-
-  const isNotFound = query.isError && query.error instanceof PokemonNotFoundError;
-
-  const pokemonList = useMemo(
-    () => (status === "success" ? (query.data ?? []) : []),
-    [status, query.data]
-  );
-
-  const errorMessage = query.isError
-    ? query.error instanceof Error
-      ? query.error.message
-      : "Не удалось загрузить данные от партнёра"
-    : null;
 
   const { activeMascot, mascotMissing } = useMemo(() => {
     if (selectedMascotId === null) {
       return { activeMascot: null, mascotMissing: false };
     }
 
-    if (needsDetailMascotQuery) {
+    if (needsDetailQuery) {
       if (mascotDetailQuery.isPending) {
         return { activeMascot: null, mascotMissing: false };
       }
       if (mascotDetailQuery.isError) {
         return {
           activeMascot: null,
-          mascotMissing: mascotDetailQuery.error instanceof PokemonNotFoundError,
+          mascotMissing:
+            mascotDetailQuery.error instanceof PokemonNotFoundError,
         };
       }
       const d = mascotDetailQuery.data;
@@ -95,13 +63,12 @@ export function usePokemonCollection(overrideType?: string) {
         : { activeMascot: null, mascotMissing: true };
     }
 
-    const sourceQuery = needsSeparateTypeQuery ? mascotTypeQuery : query;
-    if (sourceQuery.isPending || sourceQuery.isError) {
+    if (mascotTypeQuery.isPending || mascotTypeQuery.isError) {
       return { activeMascot: null, mascotMissing: false };
     }
 
     const found =
-      (sourceQuery.data ?? []).find((item) => item.id === selectedMascotId) ??
+      (mascotTypeQuery.data ?? []).find((item) => item.id === selectedMascotId) ??
       null;
     return {
       activeMascot: found,
@@ -109,15 +76,64 @@ export function usePokemonCollection(overrideType?: string) {
     };
   }, [
     selectedMascotId,
-    needsDetailMascotQuery,
+    needsDetailQuery,
     mascotDetailQuery.isPending,
     mascotDetailQuery.isError,
     mascotDetailQuery.error,
     mascotDetailQuery.data,
-    needsSeparateTypeQuery,
-    mascotTypeQuery,
-    query,
+    mascotTypeQuery.isPending,
+    mascotTypeQuery.isError,
+    mascotTypeQuery.data,
   ]);
+
+  return {
+    activeMascot,
+    mascotMissing,
+    retryMascot: () => {
+      if (needsTypeQuery && mascotTypeQuery.isError) {
+        void mascotTypeQuery.refetch();
+      }
+      if (needsDetailQuery && mascotDetailQuery.isError) {
+        void mascotDetailQuery.refetch();
+      }
+    },
+  };
+}
+
+export function usePokemonCollection(overrideType?: string) {
+  const storeSelectedType = useGameStore((s) => s.selectedType);
+  const activeType = overrideType ?? storeSelectedType;
+
+  const query = useQuery({
+    queryKey: ["pokemon", activeType],
+    queryFn: ({ signal }) => fetchPokemonByType(activeType, signal),
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
+  const { activeMascot, mascotMissing, retryMascot } = useActiveMascot();
+
+  const status: LoadStatus =
+    query.isPending || (query.isFetching && !query.data)
+      ? "loading"
+      : query.isError
+        ? "error"
+        : "success";
+
+  const isNotFound =
+    query.isError && query.error instanceof PokemonNotFoundError;
+
+  const pokemonList = useMemo(
+    () => (status === "success" ? (query.data ?? []) : []),
+    [status, query.data]
+  );
+
+  const errorMessage = query.isError
+    ? query.error instanceof Error
+      ? query.error.message
+      : "Не удалось загрузить данные от партнёра"
+    : null;
 
   const tilePokemonMap = useMemo(() => {
     const map = new Map<number, PokemonItem>();
@@ -137,12 +153,7 @@ export function usePokemonCollection(overrideType?: string) {
     errorMessage,
     retry: () => {
       void query.refetch();
-      if (needsSeparateTypeQuery && mascotTypeQuery.isError) {
-        void mascotTypeQuery.refetch();
-      }
-      if (needsDetailMascotQuery && mascotDetailQuery.isError) {
-        void mascotDetailQuery.refetch();
-      }
+      retryMascot();
     },
     activeMascot,
     mascotMissing,
