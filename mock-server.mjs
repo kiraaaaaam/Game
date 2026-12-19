@@ -103,6 +103,82 @@ const MOCK_TYPES = {
   ],
 };
 
+const MOCK_BY_ID = new Map();
+for (const [typeName, list] of Object.entries(MOCK_TYPES)) {
+  list.forEach((item, idx) => {
+    if (!MOCK_BY_ID.has(item.id)) {
+      MOCK_BY_ID.set(item.id, {
+        ...item,
+        types: [typeName],
+        tileIndex: idx,
+      });
+    } else {
+      const existing = MOCK_BY_ID.get(item.id);
+      if (!existing.types.includes(typeName)) {
+        existing.types.push(typeName);
+      }
+    }
+  });
+}
+
+const FEATURED_DETAILS = {
+  1: { height: 7, weight: 69, hp: 45, attack: 49, defense: 49, speed: 45, abilities: ["overgrow"] },
+  4: { height: 6, weight: 85, hp: 39, attack: 52, defense: 43, speed: 65, abilities: ["blaze"] },
+  7: { height: 5, weight: 90, hp: 44, attack: 48, defense: 65, speed: 43, abilities: ["torrent"] },
+  25: { height: 4, weight: 60, hp: 35, attack: 55, defense: 40, speed: 90, abilities: ["static", "lightning-rod"] },
+  92: { height: 13, weight: 1, hp: 30, attack: 35, defense: 30, speed: 80, abilities: ["levitate"] },
+  147: { height: 18, weight: 33, hp: 41, attack: 64, defense: 45, speed: 50, abilities: ["shed-skin"] },
+};
+
+const TYPE_DEFAULT_ABILITY = {
+  fire: "blaze",
+  water: "torrent",
+  grass: "overgrow",
+  electric: "static",
+  dragon: "shed-skin",
+  ghost: "levitate",
+};
+
+function buildMockPokemonDetail(entry) {
+  const featured = FEATURED_DETAILS[entry.id];
+  const primaryType = entry.types[0];
+  const height = featured ? featured.height : 5 + (entry.id % 18);
+  const weight = featured ? featured.weight : 40 + ((entry.id * 13) % 400);
+  const hp = featured ? featured.hp : 40 + ((entry.id * 7) % 60);
+  const attack = featured ? featured.attack : 45 + ((entry.id * 11) % 65);
+  const defense = featured ? featured.defense : 40 + ((entry.id * 5) % 60);
+  const speed = featured ? featured.speed : 35 + ((entry.id * 17) % 75);
+  const abilities = featured
+    ? featured.abilities
+    : [TYPE_DEFAULT_ABILITY[primaryType] || "keen-eye"];
+
+  return {
+    id: entry.id,
+    name: entry.name,
+    height,
+    weight,
+    sprites: {
+      front_default: makeSpriteDataUri(entry.name),
+    },
+    types: entry.types.map((t, idx) => ({
+      slot: idx + 1,
+      type: {
+        name: t,
+        url: `http://localhost:${PORT}/api/v2/type/${t}/`,
+      },
+    })),
+    stats: [
+      { base_stat: hp, stat: { name: "hp" } },
+      { base_stat: attack, stat: { name: "attack" } },
+      { base_stat: defense, stat: { name: "defense" } },
+      { base_stat: speed, stat: { name: "speed" } },
+    ],
+    abilities: abilities.map((a) => ({
+      ability: { name: a },
+    })),
+  };
+}
+
 function makeSpriteDataUri(name) {
   const letter = (name[0] || "?").toUpperCase();
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="12" fill="#e6dccf"/><text x="32" y="42" text-anchor="middle" font-size="28" font-family="sans-serif" fill="#594b3d">${letter}</text></svg>`;
@@ -143,6 +219,18 @@ const server = http.createServer((req, res) => {
 
     if (effectiveInvalid) {
       respond(res, 200, { unexpected: true });
+      return;
+    }
+
+    const pokemonMatch = url.pathname.match(/^\/api\/v2\/pokemon\/(\d+)\/?$/i);
+    if (pokemonMatch) {
+      const id = Number(pokemonMatch[1]);
+      const entry = effectiveEmpty ? null : MOCK_BY_ID.get(id);
+      if (!entry) {
+        respond(res, 404, { error: `Pokemon not found: ${id}` });
+        return;
+      }
+      respond(res, 200, buildMockPokemonDetail(entry));
       return;
     }
 

@@ -64,12 +64,15 @@ export function loadPartnerRef(): SavedPartnerRef {
         ? obj.selectedMascotId
         : null;
 
+    const hasMascotTypeField = "selectedMascotType" in obj;
     const selectedMascotType =
       selectedMascotId === null
         ? null
-        : typeof obj.selectedMascotType === "string" &&
+        : hasMascotTypeField
+          ? typeof obj.selectedMascotType === "string" &&
             obj.selectedMascotType.trim().length > 0
-          ? obj.selectedMascotType
+            ? obj.selectedMascotType
+            : null
           : selectedType;
 
     return { selectedType, selectedMascotId, selectedMascotType };

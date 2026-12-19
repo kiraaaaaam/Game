@@ -1,3 +1,4 @@
+import { Link, NavLink } from "react-router";
 import { usePokemonCollection } from "../hooks/usePokemonCollection";
 import { useSettingsStore } from "../store/settingsStore";
 
@@ -9,7 +10,11 @@ export function Header() {
   return (
     <header className="page__intro">
       <div className="page__intro-top">
-        <h1>2048</h1>
+        <h1>
+          <Link to="/" className="brand-link">
+            2048
+          </Link>
+        </h1>
         <button
           type="button"
           className="theme-btn"
@@ -20,15 +25,40 @@ export function Header() {
         </button>
       </div>
 
+      <nav className="main-nav" aria-label="Основная навигация">
+        <NavLink
+          to="/"
+          end
+          className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
+        >
+          Игра
+        </NavLink>
+        <NavLink
+          to="/catalog"
+          className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
+        >
+          Коллекция
+        </NavLink>
+      </nav>
+
       <p className="page__description">
         Соединяйте одинаковые числа, чтобы получить плитку 2048.
       </p>
 
       {activeMascot && (
-        <div className="mascot-banner" aria-label="Выбранный талисман">
-          <img src={activeMascot.spriteUrl} alt={activeMascot.name} width={32} height={32} />
+        <Link
+          to={`/pokemon/${activeMascot.id}`}
+          className="mascot-banner"
+          aria-label={`Выбранный талисман: ${activeMascot.name}`}
+        >
+          <img
+            src={activeMascot.spriteUrl}
+            alt={activeMascot.name}
+            width={32}
+            height={32}
+          />
           <span>Талисман партии: {activeMascot.name}</span>
-        </div>
+        </Link>
       )}
     </header>
   );

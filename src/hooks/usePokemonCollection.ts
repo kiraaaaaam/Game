@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  fetchPokemonById,
   fetchPokemonByType,
+  PokemonNotFoundError,
   TILE_VALUES,
   type PokemonItem,
 } from "../api/pokemonApi";
@@ -9,27 +11,42 @@ import { useGameStore } from "../store/gameStore";
 
 export type LoadStatus = "loading" | "success" | "error";
 
-export function usePokemonCollection() {
-  const selectedType = useGameStore((s) => s.selectedType);
+export function usePokemonCollection(overrideType?: string) {
+  const storeSelectedType = useGameStore((s) => s.selectedType);
   const selectedMascotId = useGameStore((s) => s.selectedMascotId);
   const selectedMascotType = useGameStore((s) => s.selectedMascotType);
 
+  const activeType = overrideType ?? storeSelectedType;
+
   const query = useQuery({
-    queryKey: ["pokemon", selectedType],
-    queryFn: ({ signal }) => fetchPokemonByType(selectedType, signal),
+    queryKey: ["pokemon", activeType],
+    queryFn: ({ signal }) => fetchPokemonByType(activeType, signal),
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: false,
   });
 
-  const mascotType = selectedMascotType ?? selectedType;
-  const needsSeparateMascotQuery =
-    selectedMascotId !== null && mascotType !== selectedType;
+  const needsSeparateTypeQuery =
+    selectedMascotId !== null &&
+    selectedMascotType !== null &&
+    selectedMascotType !== activeType;
 
-  const mascotQuery = useQuery({
-    queryKey: ["pokemon", mascotType],
-    queryFn: ({ signal }) => fetchPokemonByType(mascotType, signal),
-    enabled: needsSeparateMascotQuery,
+  const needsDetailMascotQuery =
+    selectedMascotId !== null && selectedMascotType === null;
+
+  const mascotTypeQuery = useQuery({
+    queryKey: ["pokemon", selectedMascotType],
+    queryFn: ({ signal }) => fetchPokemonByType(selectedMascotType!, signal),
+    enabled: needsSeparateTypeQuery,
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+
+  const mascotDetailQuery = useQuery({
+    queryKey: ["pokemon-detail", selectedMascotId],
+    queryFn: ({ signal }) => fetchPokemonById(selectedMascotId!, signal),
+    enabled: needsDetailMascotQuery,
     retry: false,
     staleTime: 0,
     refetchOnWindowFocus: false,
@@ -40,6 +57,8 @@ export function usePokemonCollection() {
     : query.isError
       ? "error"
       : "success";
+
+  const isNotFound = query.isError && query.error instanceof PokemonNotFoundError;
 
   const pokemonList = useMemo(
     () => (status === "success" ? (query.data ?? []) : []),
@@ -52,25 +71,53 @@ export function usePokemonCollection() {
       : "Не удалось загрузить данные от партнёра"
     : null;
 
-  const mascotSourceQuery = needsSeparateMascotQuery ? mascotQuery : query;
-  const mascotStatus: LoadStatus = mascotSourceQuery.isPending
-    ? "loading"
-    : mascotSourceQuery.isError
-      ? "error"
-      : "success";
-
-  const activeMascot = useMemo(() => {
-    if (selectedMascotId === null || mascotStatus !== "success") {
-      return null;
+  const { activeMascot, mascotMissing } = useMemo(() => {
+    if (selectedMascotId === null) {
+      return { activeMascot: null, mascotMissing: false };
     }
-    const sourceList = mascotSourceQuery.data ?? [];
-    return sourceList.find((item) => item.id === selectedMascotId) ?? null;
-  }, [selectedMascotId, mascotStatus, mascotSourceQuery.data]);
 
-  const mascotMissing =
-    selectedMascotId !== null &&
-    mascotStatus === "success" &&
-    activeMascot === null;
+    if (needsDetailMascotQuery) {
+      if (mascotDetailQuery.isPending) {
+        return { activeMascot: null, mascotMissing: false };
+      }
+      if (mascotDetailQuery.isError) {
+        return {
+          activeMascot: null,
+          mascotMissing: mascotDetailQuery.error instanceof PokemonNotFoundError,
+        };
+      }
+      const d = mascotDetailQuery.data;
+      return d
+        ? {
+            activeMascot: { id: d.id, name: d.name, spriteUrl: d.spriteUrl },
+            mascotMissing: false,
+          }
+        : { activeMascot: null, mascotMissing: true };
+    }
+
+    const sourceQuery = needsSeparateTypeQuery ? mascotTypeQuery : query;
+    if (sourceQuery.isPending || sourceQuery.isError) {
+      return { activeMascot: null, mascotMissing: false };
+    }
+
+    const found =
+      (sourceQuery.data ?? []).find((item) => item.id === selectedMascotId) ??
+      null;
+    return {
+      activeMascot: found,
+      mascotMissing: found === null,
+    };
+  }, [
+    selectedMascotId,
+    needsDetailMascotQuery,
+    mascotDetailQuery.isPending,
+    mascotDetailQuery.isError,
+    mascotDetailQuery.error,
+    mascotDetailQuery.data,
+    needsSeparateTypeQuery,
+    mascotTypeQuery,
+    query,
+  ]);
 
   const tilePokemonMap = useMemo(() => {
     const map = new Map<number, PokemonItem>();
@@ -86,11 +133,15 @@ export function usePokemonCollection() {
   return {
     pokemonList,
     status,
+    isNotFound,
     errorMessage,
     retry: () => {
       void query.refetch();
-      if (needsSeparateMascotQuery && mascotQuery.isError) {
-        void mascotQuery.refetch();
+      if (needsSeparateTypeQuery && mascotTypeQuery.isError) {
+        void mascotTypeQuery.refetch();
+      }
+      if (needsDetailMascotQuery && mascotDetailQuery.isError) {
+        void mascotDetailQuery.refetch();
       }
     },
     activeMascot,

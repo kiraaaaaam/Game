@@ -43,7 +43,7 @@ interface GameStore {
   removeTask: (id: string) => void;
 
   setSelectedType: (type: string) => void;
-  selectMascot: (id: number | null) => void;
+  selectMascot: (id: number | null, mascotType?: string | null) => void;
   hydrate: () => void;
 }
 
@@ -123,9 +123,14 @@ export const useGameStore = create<GameStore>((set) => ({
       return { selectedType: type };
     }),
 
-  selectMascot: (id) =>
+  selectMascot: (id, mascotType) =>
     set((state) => {
-      const nextMascotType = id === null ? null : state.selectedType;
+      const nextMascotType =
+        id === null
+          ? null
+          : mascotType !== undefined
+            ? mascotType
+            : state.selectedType;
       savePartnerRef({
         selectedType: state.selectedType,
         selectedMascotId: id,
