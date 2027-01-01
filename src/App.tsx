@@ -47,9 +47,15 @@ export function AppRoutes() {
   );
 }
 
+function getRouterBasename(): string {
+  const base = import.meta.env.BASE_URL;
+  if (!base || base === "/") return "/";
+  return base.replace(/\/+$/, "");
+}
+
 export function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={getRouterBasename()}>
       <AppRoutes />
     </BrowserRouter>
   );

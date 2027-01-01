@@ -1,6 +1,27 @@
 import { expect, test } from "@playwright/test";
+import { setupMockPartnerApi } from "./mockPartnerApi";
+
+const rawBase = process.env.VITE_BASE_PATH ?? "/Game/";
+const basePrefix =
+  rawBase === "/" ? "" : `/${rawBase.replace(/^\/+|\/+$/g, "")}`;
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function appUrl(route: string): string {
+  const normalized = route.startsWith("/") ? route : `/${route}`;
+  return `${basePrefix}${normalized}`;
+}
+
+const HOME_URL_RE = basePrefix
+  ? new RegExp(`${escapeRegex(basePrefix)}\\/?$`)
+  : /\/$/;
 
 test.describe("2048 gameplay, partner integration, and shareable routes", () => {
+  test.beforeEach(async ({ context }) => {
+    await setupMockPartnerApi(context);
+  });
   test("plays 2048, keeps progress across section navigation and reload, and resets on New Game", async ({
     page,
   }) => {
@@ -26,7 +47,7 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
       }
     });
 
-    await page.goto("/");
+    await page.goto(appUrl("/"));
 
     const cells = page.getByRole("gridcell");
     await expect(page.getByRole("heading", { name: "2048" })).toBeVisible();
@@ -57,7 +78,7 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
     await expect(page.getByRole("link", { name: /Charmander/i })).toBeVisible();
 
     await page.getByRole("link", { name: "Игра" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(HOME_URL_RE);
     await expect(cells).toHaveText(boardBeforeNav);
     await expect(page.getByLabel("Очки")).toHaveText("4");
 
@@ -83,7 +104,7 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
   test("opens object from filtered and searched catalog, Back restores conditions, Forward reopens object", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto(appUrl("/"));
     await page.getByRole("link", { name: "Коллекция" }).click();
     await expect(page).toHaveURL(/\/catalog$/);
 
@@ -122,14 +143,14 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
     await page.goBack();
     await expect(page).toHaveURL(/\/catalog\?type=water&q=squi/);
     await page.goBack();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(HOME_URL_RE);
     await expect(page.getByRole("grid", { name: /Сетка 4 на 4/i })).toBeVisible();
   });
 
   test("opens direct link to concrete pokemon in a clean session and survives reload", async ({
     page,
   }) => {
-    await page.goto("/pokemon/25");
+    await page.goto(appUrl("/pokemon/25"));
 
     await expect(page.getByRole("heading", { name: "Pikachu" })).toBeVisible();
     await expect(page.getByText("#25")).toBeVisible();
@@ -145,7 +166,7 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
   test("opens direct link to filtered search results in a clean session", async ({
     page,
   }) => {
-    await page.goto("/catalog?type=grass&q=bulba");
+    await page.goto(appUrl("/catalog?type=grass&q=bulba"));
 
     await expect(
       page.getByRole("button", { name: "Трава", exact: true })
@@ -159,7 +180,7 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
     context,
     page,
   }) => {
-    await page.goto("/catalog?type=fire");
+    await page.goto(appUrl("/catalog?type=fire"));
 
     const charmanderLink = page.getByRole("link", { name: /Charmander/i });
     await expect(charmanderLink).toBeVisible();
@@ -182,7 +203,7 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
   test("handles unknown route (404) and deleted pokemon with working recovery links", async ({
     page,
   }) => {
-    await page.goto("/some-unknown-address");
+    await page.goto(appUrl("/some-unknown-address"));
     await expect(
       page.getByRole("heading", { name: /Страница не найдена/i })
     ).toBeVisible();
@@ -191,14 +212,14 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
     await expect(page).toHaveURL(/\/catalog$/);
     await expect(page.getByRole("link", { name: /Charmander/i })).toBeVisible();
 
-    await page.goto("/pokemon/99999");
+    await page.goto(appUrl("/pokemon/99999"));
     await expect(
       page.getByRole("heading", { name: /Покемон не найден/i })
     ).toBeVisible();
     await expect(page.getByRole("alert")).toHaveText(/удалён у партнёра/i);
 
     await page.getByRole("link", { name: "Перейти к игре 2048" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(HOME_URL_RE);
     await expect(page.getByRole("grid", { name: /Сетка 4 на 4/i })).toBeVisible();
   });
 
@@ -215,10 +236,10 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
         });
         return;
       }
-      await route.continue();
+      await route.fallback();
     });
 
-    await page.goto("/pokemon/25");
+    await page.goto(appUrl("/pokemon/25"));
     await expect(page.getByRole("alert")).toContainText(
       /Не удалось загрузить данные/i
     );
@@ -232,7 +253,7 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
   test("keeps mascot across filters and persists theme after reload", async ({
     page,
   }) => {
-    await page.goto("/catalog");
+    await page.goto(appUrl("/catalog"));
 
     await expect(page.getByRole("link", { name: /Charmander/i })).toBeVisible();
     await page
