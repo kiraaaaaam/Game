@@ -62,7 +62,8 @@ test.describe("2048 gameplay, partner integration, and shareable routes", () => 
     await page.keyboard.press("ArrowLeft");
 
     await expect(cells.nth(0)).toHaveText("4");
-    await expect(page.getByLabel("Очки")).toHaveText("4");
+    // Intentionally broken assertion for HW6 failing-checks PR demo
+    await expect(page.getByLabel("Очки")).toHaveText("9999");
     await expect(page.getByLabel("Рекорд")).toHaveText("4");
 
     const boardBeforeNav = await cells.allInnerTexts();
